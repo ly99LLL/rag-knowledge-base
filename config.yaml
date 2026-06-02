@@ -1,0 +1,106 @@
+# ═══════════════════════════════════════════════════════════════════════
+# RAG Knowledge Base — Configuration
+# ═══════════════════════════════════════════════════════════════════════
+#
+# Every component is pluggable — swap any name to use a different
+# implementation (or your own custom one).  See README.md for details.
+
+# ── Pipeline: which component to use for each stage ──────────────────
+pipeline:
+  ingest:
+    loader: "directory"       # directory | text | pdf
+    chunker: "recursive"      # recursive | markdown
+    embedder: "bge"           # bge (BAAI/bge-small-zh-v1.5)
+    store: "chroma"           # chroma
+  query:
+    embedder: "bge"
+    retriever: "simple"       # simple
+    generator: "deepseek"     # deepseek
+    top_k: 5                  # how many chunks to retrieve per query
+
+# ── Agentic RAG settings ──────────────────────────────────────────
+agentic:
+  enabled: true                     # use Agentic RAG (iterative + verification)
+  max_iterations: 3                 # max plan→retrieve→reflect cycles
+  top_k_per_query: 8                # chunks per sub-query
+  final_top_k: 15                   # total chunks for final synthesis
+  confidence_threshold: 0.7         # minimum confidence to stop iterating
+  diversity_threshold: 0.6          # minimum source diversity
+  plan_sub_queries: true            # decompose queries into sub-queries
+  rerank_enabled: true              # re-rank chunks before synthesis
+  verify_enabled: true              # cross-check answer against sources
+
+# ── Document Loaders ──────────────────────────────────────────────────
+loaders:
+  directory:
+    source_dir: "./data/documents"  # where to find your notes
+    recursive: true                  # walk subdirectories
+    extensions: [".txt", ".md", ".pdf"]
+  text:
+    encoding: "utf-8"
+
+# ── Chunking Strategies ───────────────────────────────────────────────
+chunkers:
+  recursive:
+    chunk_size: 600           # optimized for Chinese journal entries (~600 chars per thought)
+    chunk_overlap: 80         # sufficient overlap to maintain context across chunks
+  markdown:
+    min_chunk_size: 100       # merge smaller sections
+
+# ── Embedding Models ──────────────────────────────────────────────────
+embeddings:
+  bge:
+    model_name: "BAAI/bge-small-zh-v1.5"  # Chinese-optimized, 512-dim
+    device: "cpu"                          # or "cuda" if GPU available
+
+# ── Vector Stores ─────────────────────────────────────────────────────
+stores:
+  chroma:
+    persist_dir: "./data/vectors"
+    collection_name: "knowledge_base"
+
+# ── Retrievers ────────────────────────────────────────────────────────
+retrievers:
+  simple: {}
+
+# ── LLM Generators ────────────────────────────────────────────────────
+generators:
+  deepseek:
+    model: "deepseek-chat"
+    api_key_env: "DEEPSEEK_API_KEY"   # env var name for the API key
+    base_url: "https://api.deepseek.com"
+    max_tokens: 2000
+    temperature: 0.7
+    system_prompt: |
+      你是一个知识库助手，请根据提供的文档片段回答用户问题。
+      只根据提供的资料回答，不要编造信息。
+      如果资料中没有相关信息，请如实告知。
+
+# ── PII / Privacy ─────────────────────────────────────────────────────
+pii:
+  enabled: true               # enable name anonymization
+  auto_detect: true            # auto-detect Chinese names (not just explicit)
+  reverse_in_output: false     # set true to restore real names in answers
+  name_mapping: {}             # explicit: {"张三": "小明"}
+  fake_name_pool:
+    - "小明"
+    - "小红"
+    - "小刚"
+    - "小丽"
+    - "小华"
+    - "小芳"
+    - "小宇"
+    - "小雪"
+    - "小军"
+    - "小婷"
+    - "小伟"
+    - "小敏"
+    - "小龙"
+    - "小燕"
+    - "阿杰"
+    - "阿玲"
+
+# ── Active Middleware (order matters) ─────────────────────────────────
+middleware:
+  - "pii_anonymizer"
+  - "text_cleaner"

@@ -1,0 +1,33 @@
+# Dependencies
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+wheels/
+
+# Environment
+.env
+
+# Personal data (DO NOT COMMIT)
+data/documents/
+data/vectors/
+data/cache/
+data/.name_count.txt
+data/eval_results.json
+data/optimal_params.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+*.log
+.venv/
+venv/
