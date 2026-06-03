@@ -1,11 +1,17 @@
 from __future__ import annotations
 """DeepSeek API generator — OpenAI-compatible, excellent Chinese support.
 
-Requires: DEEPSEEK_API_KEY environment variable (or set in config).
+Features:
+    - Auto-load API key from .env or environment
+    - 60s timeout to prevent hanging
+    - Graceful fallback on any error
+    - Connection retry (2 attempts)
 """
 
 import logging
 import os
+import time
+from pathlib import Path
 from typing import Any
 
 from .base import BaseGenerator
@@ -22,40 +28,107 @@ class DeepSeekGenerator(BaseGenerator):
     def __init__(self, config: dict[str, Any]) -> None:
         super().__init__(config)
         self._client = None
+        self._client_error: str = ""
 
-    # ── lazy client ────────────────────────────────────────────────
+    # ── lazy client (never throws) ────────────────────────────────
 
     @property
     def client(self):
-        if self._client is None:
+        if self._client is None and not self._client_error:
             try:
                 from openai import OpenAI
             except ImportError:
-                raise ImportError(
-                    "openai package is required. Install with: pip install openai"
-                )
+                self._client_error = "openai package not installed"
+                return None
 
             api_key_env = self.config.get("api_key_env", "DEEPSEEK_API_KEY")
             api_key = os.environ.get(api_key_env, "")
+
             if not api_key:
-                raise ValueError(
-                    f"DeepSeek API key not found. "
-                    f"Set the {api_key_env} environment variable."
-                )
+                api_key = self._load_from_dotenv(api_key_env)
+
+            if not api_key:
+                self._client_error = f"API key not found ({api_key_env})"
+                return None
 
             base_url = self.config.get("base_url", "https://api.deepseek.com")
-            self._client = OpenAI(api_key=api_key, base_url=base_url)
+            self._client = OpenAI(
+                api_key=api_key,
+                base_url=base_url,
+                timeout=30.0,  # 30 second timeout per call
+                max_retries=0,  # no auto-retry (we handle it in _call_api)
+            )
 
         return self._client
 
-    # ── generate ───────────────────────────────────────────────────
+    def is_ready(self) -> bool:
+        """Check if the client is ready to use."""
+        return self.client is not None
+
+    def get_error(self) -> str:
+        """Get the error message if client is not ready."""
+        if self._client is None:
+            self.client  # trigger init
+        return self._client_error
+
+    @staticmethod
+    def _load_from_dotenv(key: str) -> str:
+        for search_dir in [Path.cwd(), Path(__file__).resolve().parents[2]]:
+            env_file = search_dir / ".env"
+            if env_file.exists():
+                try:
+                    for line in env_file.read_text(encoding="utf-8").splitlines():
+                        line = line.strip()
+                        if line and not line.startswith("#") and "=" in line:
+                            k, v = line.split("=", 1)
+                            if k.strip() == key:
+                                logger.info("Loaded %s from %s", key, env_file)
+                                return v.strip().strip('"').strip("'")
+                except Exception:
+                    pass
+        return ""
+
+    # ── safe API call helper ─────────────────────────────────────
+
+    def _call_api(self, messages: list[dict], max_tokens: int = 2000,
+                  temperature: float = 0.7) -> str:
+        """Call the API with retry and timeout. Never throws."""
+        if not self.is_ready():
+            return f"[API 未就绪: {self._client_error}]"
+
+        model = self.config.get("model", "deepseek-chat")
+
+        for attempt in range(2):
+            try:
+                response = self.client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+                return response.choices[0].message.content or ""
+
+            except Exception as exc:
+                err_msg = str(exc)[:300]
+                logger.warning("API attempt %d failed: %s", attempt + 1, err_msg)
+                if attempt == 0:
+                    time.sleep(1.5)  # brief wait before retry
+
+        return f"[API 调用失败，请稍后重试]"
+
+    # ── generate ─────────────────────────────────────────────────
 
     def generate(self, query: str, chunks: list[Chunk]) -> str:
-        # Build context from chunks
+        if not chunks:
+            return "知识库中没有找到相关信息。"
+
+        # Build context
         context_parts: list[str] = []
         for i, chunk in enumerate(chunks, 1):
             source = chunk.metadata.get("source", chunk.metadata.get("file_name", "unknown"))
-            context_parts.append(f"[片段 {i}] (来源: {source})\n{chunk.content}")
+            # limit context per chunk to avoid token overflow
+            content = chunk.content[:800]
+            context_parts.append(f"[{i}] ({source})\n{content}")
 
         context = "\n\n---\n\n".join(context_parts)
 
@@ -66,81 +139,38 @@ class DeepSeekGenerator(BaseGenerator):
 
         messages = [
             {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": (
-                    f"以下是从知识库中检索到的相关文档片段：\n\n"
-                    f"{context}\n\n"
-                    f"---\n\n"
-                    f"用户问题：{query}\n\n"
-                    f"请根据以上资料回答问题。如果资料中没有相关信息，请如实告知。"
-                ),
-            },
+            {"role": "user", "content": (
+                f"参考资料：\n\n{context}\n\n---\n\n问题：{query}\n\n"
+                f"请根据以上资料回答。资料中没有的信息请如实告知。"
+            )},
         ]
 
-        model = self.config.get("model", "deepseek-chat")
         max_tokens = int(self.config.get("max_tokens", 2000))
         temperature = float(self.config.get("temperature", 0.7))
 
-        try:
-            response = self.client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-            )
-            answer = response.choices[0].message.content or ""
-            return answer
+        result = self._call_api(messages, max_tokens, temperature)
 
-        except Exception as exc:
-            logger.error("DeepSeek API call failed: %s", exc)
-            # Fallback: return retrieved chunks as-is
-            fallback = "⚠️ LLM 生成失败，以下是检索到的相关内容：\n\n"
+        # If API failed, show retrieved chunks as fallback
+        if result.startswith("[API"):
+            fallback = f"⚠️ {result}\n\n以下是检索到的相关内容：\n\n"
             fallback += "\n\n---\n\n".join(
-                f"**片段 {i}**: {c.content[:300]}..." for i, c in enumerate(chunks, 1)
+                f"**片段 {i}**: {c.content[:300]}"
+                for i, c in enumerate(chunks[:5], 1)
             )
             return fallback
 
-    # ── Agentic RAG helper methods ────────────────────────────────
+        return result
+
+    # ── Agentic RAG helpers ──────────────────────────────────────
 
     def generate_raw(self, prompt: str) -> str:
-        """Generate a raw response from a single prompt (no RAG context).
-
-        Used by the Agentic RAG for planning, reflection, verification, etc.
-        """
-        model = self.config.get("model", "deepseek-chat")
-        max_tokens = int(self.config.get("max_tokens", 1000))
-        temperature = 0.3  # Lower temperature for structured agent tasks
-
-        try:
-            response = self.client.chat.completions.create(
-                model=model,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=max_tokens,
-                temperature=temperature,
-            )
-            return response.choices[0].message.content or ""
-        except Exception as exc:
-            logger.error("DeepSeek raw generation failed: %s", exc)
-            return "NONE"
+        """Generate a raw response from a single prompt (for agents)."""
+        messages = [{"role": "user", "content": prompt}]
+        result = self._call_api(messages, max_tokens=600, temperature=0.3)
+        return result if result else "NONE"
 
     def generate_with_messages(self, messages: list[dict]) -> str:
-        """Generate from a pre-built message list.
-
-        Used by the synthesizer which constructs its own system + user prompts.
-        """
-        model = self.config.get("model", "deepseek-chat")
+        """Generate from a pre-built message list (for synthesizer)."""
         max_tokens = int(self.config.get("max_tokens", 2000))
         temperature = float(self.config.get("temperature", 0.7))
-
-        try:
-            response = self.client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-            )
-            return response.choices[0].message.content or ""
-        except Exception as exc:
-            logger.error("DeepSeek generation with messages failed: %s", exc)
-            return "生成失败，请检查 API 连接。"
+        return self._call_api(messages, max_tokens, temperature)

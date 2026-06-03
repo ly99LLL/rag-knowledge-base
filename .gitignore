@@ -1,21 +1,14 @@
-# Dependencies
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
 dist/
 build/
-wheels/
 
-# Environment
-.env
-
-# Personal data (DO NOT COMMIT)
-data/documents/
-data/vectors/
-data/cache/
-data/.name_count.txt
-data/eval_results.json
-data/optimal_params.json
+# Virtual environments
+venv/
+.venv/
+env/
 
 # IDE
 .vscode/
@@ -23,11 +16,17 @@ data/optimal_params.json
 *.swp
 *.swo
 
+# Project data
+data/vectors/
+data/sessions/
+data/.name_count.txt
+
+# Environment (contains API keys)
+.env
+
 # OS
 .DS_Store
 Thumbs.db
 
-# Python
-*.log
-.venv/
-venv/
+# Jupyter
+.ipynb_checkpoints/

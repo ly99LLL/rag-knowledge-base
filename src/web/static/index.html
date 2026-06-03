@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG Knowledge Base</title>
+<link rel="stylesheet" href="/static/style.css?v=2">
+</head>
+<body>
+
+<div id="app">
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <h1>Knowledge Base</h1>
+      <div class="subtitle">RAG System</div>
+    </div>
+
+    <!-- System Status -->
+    <section class="sidebar-section">
+      <h2>System Status</h2>
+      <div id="status-panel" class="status-panel loading">
+        <div class="status-row"><span class="status-label">Status</span><span class="status-value" id="stat-status">Initializing...</span></div>
+        <div class="status-row"><span class="status-label">Documents</span><span class="status-value" id="stat-chunks">--</span></div>
+        <div class="status-row"><span class="status-label">BM25 Index</span><span class="status-value" id="stat-bm25">--</span></div>
+        <div class="status-row"><span class="status-label">Generator</span><span class="status-value" id="stat-gen">--</span></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="sidebar-section">
+      <h2>Settings</h2>
+      <div class="setting-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="setting-memory" checked>
+          <span>Conversation Memory</span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <label class="slider-label">
+          <span>Top-K: <strong id="topk-value">8</strong></span>
+          <input type="range" id="setting-topk" min="3" max="20" value="8" step="1">
+        </label>
+      </div>
+    </section>
+
+    <!-- Sessions -->
+    <section class="sidebar-section">
+      <h2>Sessions</h2>
+      <div class="session-actions">
+        <button id="btn-new-session" class="btn btn-sm btn-outline">New</button>
+        <button id="btn-save-session" class="btn btn-sm btn-outline">Save</button>
+      </div>
+      <select id="session-select" class="session-select">
+        <option value="">Current session</option>
+      </select>
+      <div class="session-actions" style="margin-top:4px;">
+        <button id="btn-load-session" class="btn btn-sm btn-outline">Load</button>
+        <button id="btn-delete-session" class="btn btn-sm btn-outline btn-danger">Delete</button>
+      </div>
+      <div id="session-msg" class="session-msg"></div>
+    </section>
+
+    <!-- Tools -->
+    <section class="sidebar-section">
+      <h2>Tools</h2>
+      <button id="btn-run-test" class="btn btn-primary btn-full">Run Self-Test</button>
+      <button id="btn-refresh" class="btn btn-outline btn-full" style="margin-top:4px;">Refresh Status</button>
+    </section>
+
+    <!-- Footer -->
+    <div class="sidebar-footer">
+      <span id="footer-status" class="footer-text">Not connected</span>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main id="main">
+    <!-- Chat Area -->
+    <div id="chat-container">
+      <div id="chat-messages">
+        <div class="welcome-message">
+          <h2>RAG Knowledge Base</h2>
+          <p>Ask questions about your notes and journal entries.</p>
+          <p class="welcome-hint">The system uses hybrid search (BM25 + vector) to find relevant content and DeepSeek to generate answers.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Input Area -->
+    <div id="input-area">
+      <textarea id="chat-input" placeholder="Type your question here..." rows="2"></textarea>
+      <button id="btn-send" class="btn btn-primary">Send</button>
+    </div>
+
+    <!-- Test Results Area (hidden by default) -->
+    <div id="test-panel" class="test-panel" style="display:none;">
+      <div class="test-header">
+        <h3>Self-Test Results</h3>
+        <button id="btn-close-test" class="btn btn-sm btn-outline">Close</button>
+      </div>
+      <div id="test-content"></div>
+    </div>
+
+    <!-- Status bar -->
+    <div id="status-bar">
+      <span id="status-text">Initializing system...</span>
+    </div>
+  </main>
+</div>
+
+<script src="/static/app.js?v=2"></script>
+</body>
+</html>

@@ -14,7 +14,7 @@ pipeline:
     store: "chroma"           # chroma
   query:
     embedder: "bge"
-    retriever: "simple"       # simple
+    retriever: "hybrid"       # hybrid = BM25 + Vector (RRF fusion)
     generator: "deepseek"     # deepseek
     top_k: 5                  # how many chunks to retrieve per query
 

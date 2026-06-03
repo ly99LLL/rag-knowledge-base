@@ -26,6 +26,7 @@ import src.chunkers.markdown_chunker     # noqa: F401
 import src.embeddings.bge_embedder       # noqa: F401
 import src.stores.chroma_store           # noqa: F401
 import src.retrievers.simple_retriever   # noqa: F401
+import src.retrievers.hybrid_retriever   # noqa: F401
 import src.generators.deepseek_generator # noqa: F401
 import src.middleware.pii_anonymizer     # noqa: F401
 import src.middleware.text_cleaner       # noqa: F401
